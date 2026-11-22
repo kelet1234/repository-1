@@ -1,0 +1,27 @@
+// Hello world! Cplayground is an online sandbox that makes it easy to try out
+// code.
+#include <iostream>
+#include <stdio.h>
+#include <stdlib.h>
+#include <cmath>
+
+class Calculator {
+    public:
+    double add(int a, int b) { return a + b; }
+    double subtract(int a, int b) { return a - b; }
+    double multiply(int a, int b) { return a * b; }
+    double divide(int a, int b) { return a / b; }
+    double p_kwadratu(int a) { return a * a; }
+    double p_prostokatu(int a, int b) { return a * b; } 
+    double p_kola(int a) { return 3.141 * a * a; } //wpisz promien
+};
+
+int main() {
+    Calculator calc;
+    std::cout << calc.add(8, 3) << "\n";
+    std::cout << calc.subtract(8, 3) << "\n"; 
+    std::cout << calc.divide(8, 3) << "\n"; 
+    std::cout << calc.p_kwadratu(789) << "cm²\n"; 
+    std::cout << calc.p_prostokatu(8, 3) << "cm²\n"; 
+    std::cout << calc.p_kola(987987435) << "cm²\n"; 
+}
