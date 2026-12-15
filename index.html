@@ -1,23 +1,702 @@
+
 <!DOCTYPE html>
-<html lang="pl">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link rel="stylesheet" href="styles.css">
-        <title>KFC</title>
-    </head>
-    <body>
-        
-        <nav>
-          
-            
-            <ul class="menu">
-                <li><a href="#">Menu</a></li>
-                <li><a href="#">restauracje</a></li>
-                <li><a href="#">Ku(r)pony</a></li>
-                <li>nowosci</li>
-                <img src="pobierz.webp">
-            </ul>
-        </nav>
-    </body>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background: #111827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 15px;
+}
+
+h1 {
+    color: #22c55e;
+    font-size: 40px;
+    margin: 0 0 20px;
+}
+
+.info {
+    font-size: 20px;
+    margin: 15px;
+}
+
+canvas {
+    background: #080a0e;
+    border: 4px solid #64748b;
+    border-radius: 8px;
+    max-width: 100%;
+}
+
+button {
+    padding: 12px 25px;
+    font-size: 17px;
+    background: #22c55e;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    margin-top: 15px;
+}
+
+button:hover {
+    background: #16a34a;
+}
+
+p {
+    color: #cbd5e1;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🐍 SNAKE</h1>
+
+<div class="info">
+    Score: <span id="score">0</span>
+    |
+    Length: <span id="length">3</span>
+</div>
+
+<canvas id="game" width="600" height="400"></canvas>
+
+<p>WASD - Move | SPACE - Pause</p>
+
+<button onclick="restart()">RESTART</button>
+
+<script>
+
+// =================================
+// CONFIGURATION
+// =================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const size = 20;
+const cols = canvas.width / size;
+const rows = canvas.height / size;
+
+const moveDelay = 110;
+const MAX_INPUT_BUFFER = 2;
+
+let snake;
+let direction;
+let inputQueue = [];
+
+let green = null;
+let red = null;
+
+let score = 0;
+let paused = false;
+let gameOver = false;
+
+let openEdge = null;
+
+let edgeTimer = null;
+let edgeInterval = null;
+
+let lastTime = 0;
+
+
+// =================================
+// FOOD GENERATION
+// =================================
+
+function spawnFood() {
+
+    const freePositions = [];
+
+    for (let x = 0; x < cols; x++) {
+        for (let y = 0; y < rows; y++) {
+
+            const occupiedBySnake = snake.some(
+                p => p.x === x && p.y === y
+            );
+
+            const occupiedByGreen =
+                green && green.x === x && green.y === y;
+
+            const occupiedByRed =
+                red && red.x === x && red.y === y;
+
+            if (
+                !occupiedBySnake &&
+                !occupiedByGreen &&
+                !occupiedByRed
+            ) {
+                freePositions.push({x, y});
+            }
+        }
+    }
+
+    if (freePositions.length === 0) {
+        return null;
+    }
+
+    return freePositions[
+        Math.floor(Math.random() * freePositions.length)
+    ];
+}
+
+
+// =================================
+// UI
+// =================================
+
+function updateInfo() {
+
+    document.getElementById("score").textContent = score;
+
+    document.getElementById("length").textContent = snake.length;
+
+}
+
+
+// =================================
+// EDGE SYSTEM
+// =================================
+
+function activateRandomEdge() {
+
+    const edges = [
+        "top",
+        "bottom",
+        "left",
+        "right"
+    ];
+
+    openEdge = edges[
+        Math.floor(Math.random() * edges.length)
+    ];
+
+    clearTimeout(edgeTimer);
+
+    // Red edge stays open for 4 seconds
+
+    edgeTimer = setTimeout(() => {
+        openEdge = null;
+    }, 4000);
+
+}
+
+
+function scheduleEdge() {
+
+    clearTimeout(edgeInterval);
+
+    edgeInterval = setTimeout(() => {
+
+        if (!gameOver) {
+            activateRandomEdge();
+            scheduleEdge();
+        }
+
+    }, 10000 + Math.random() * 5000);
+
+}
+
+
+function startEdgeTimer() {
+
+    clearTimeout(edgeTimer);
+    clearTimeout(edgeInterval);
+
+    openEdge = null;
+
+    scheduleEdge();
+
+}
+
+
+// =================================
+// INPUT BUFFERING
+// =================================
+
+document.addEventListener("keydown", function(e) {
+
+    const key = e.key.toLowerCase();
+
+    if (key === " ") {
+
+        e.preventDefault();
+
+        if (!gameOver) {
+            paused = !paused;
+        }
+
+        return;
+    }
+
+    const moves = {
+
+        w: {x: 0, y: -1},
+        s: {x: 0, y: 1},
+        a: {x: -1, y: 0},
+        d: {x: 1, y: 0}
+
+    };
+
+    if (!moves[key]) return;
+
+    e.preventDefault();
+
+    if (paused || gameOver) return;
+
+    if (inputQueue.length >= MAX_INPUT_BUFFER) {
+        return;
+    }
+
+    const lastDirection =
+        inputQueue.length > 0
+            ? inputQueue[inputQueue.length - 1]
+            : direction;
+
+    const newDirection = moves[key];
+
+    // Prevent reversing direction
+
+    if (
+        newDirection.x === -lastDirection.x &&
+        newDirection.y === -lastDirection.y
+    ) {
+        return;
+    }
+
+    // Queue direction
+
+    inputQueue.push(newDirection);
+
+});
+
+
+// =================================
+// RESTART
+// =================================
+
+function restart() {
+
+    clearTimeout(edgeTimer);
+    clearTimeout(edgeInterval);
+
+    snake = [
+        {x: 10, y: 10},
+        {x: 9, y: 10},
+        {x: 8, y: 10}
+    ];
+
+    direction = {x: 1, y: 0};
+
+    inputQueue = [];
+
+    green = null;
+    red = null;
+
+    score = 0;
+
+    paused = false;
+    gameOver = false;
+
+    openEdge = null;
+
+    green = spawnFood();
+
+    updateInfo();
+
+    startEdgeTimer();
+
+    lastTime = 0;
+
+    requestAnimationFrame(loop);
+
+}
+
+
+// =================================
+// GAME UPDATE
+// =================================
+
+function update() {
+
+    // APPLY BUFFERED INPUT
+
+    if (inputQueue.length > 0) {
+
+        direction = inputQueue.shift();
+
+    }
+
+
+    // CALCULATE NEW HEAD
+
+    let head = {
+
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+
+    };
+
+
+    // =================================
+    // BOARD EDGE TELEPORTATION
+    // =================================
+
+    if (head.x < 0 && openEdge === "left") {
+        head.x = cols - 1;
+    }
+
+    else if (head.x >= cols && openEdge === "right") {
+        head.x = 0;
+    }
+
+    else if (head.y < 0 && openEdge === "top") {
+        head.y = rows - 1;
+    }
+
+    else if (head.y >= rows && openEdge === "bottom") {
+        head.y = 0;
+    }
+
+
+    // =================================
+    // WALL COLLISION
+    // =================================
+
+    if (
+        head.x < 0 ||
+        head.x >= cols ||
+        head.y < 0 ||
+        head.y >= rows
+    ) {
+
+        gameOver = true;
+        return;
+
+    }
+
+
+    // =================================
+    // FOOD DETECTION
+    // =================================
+
+    const eatingGreen =
+        green &&
+        head.x === green.x &&
+        head.y === green.y;
+
+    const eatingRed =
+        red &&
+        head.x === red.x &&
+        head.y === red.y;
+
+
+    // =================================
+    // SELF COLLISION
+    // =================================
+
+    // The tail moves away during normal movement
+    // and when shrinking, so it is excluded.
+
+    const willKeepTail = eatingGreen;
+
+    const collisionBody = willKeepTail
+        ? snake
+        : snake.slice(0, -1);
+
+    if (collisionBody.some(p =>
+        p.x === head.x && p.y === head.y
+    )) {
+
+        gameOver = true;
+        return;
+
+    }
+
+
+    // =================================
+    // MOVE SNAKE
+    // =================================
+
+    snake.unshift(head);
+
+
+    // =================================
+    // GREEN FOOD - GROW
+    // =================================
+
+    if (eatingGreen) {
+
+        // Do NOT remove the tail.
+        // Snake grows by exactly 1.
+
+        score += 10;
+
+        green = null;
+
+        green = spawnFood();
+
+    }
+
+
+    // =================================
+    // RED FOOD - SHRINK
+    // =================================
+
+    else if (eatingRed) {
+
+        // Remove exactly 3 tail segments.
+        // Never allow length below 1.
+
+        const shrinkAmount = Math.min(
+            3,
+            snake.length - 1
+        );
+
+        for (let i = 0; i < shrinkAmount; i++) {
+            snake.pop();
+        }
+
+        score = Math.max(0, score - 5);
+
+        red = null;
+
+    }
+
+
+    // =================================
+    // NORMAL MOVEMENT
+    // =================================
+
+    else {
+
+        // Remove exactly one tail segment.
+        // Length remains unchanged.
+
+        snake.pop();
+
+    }
+
+
+    // =================================
+    // RED FOOD SPAWNING
+    // =================================
+
+    if (!red && Math.random() < 0.015) {
+
+        red = spawnFood();
+
+    }
+
+
+    // =================================
+    // WIN CONDITION
+    // =================================
+
+    if (!green) {
+
+        gameOver = true;
+
+    }
+
+
+    updateInfo();
+
+}
+
+
+// =================================
+// DRAW OPEN EDGE
+// =================================
+
+function drawOpenEdge() {
+
+    if (!openEdge) return;
+
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 7;
+
+    ctx.beginPath();
+
+    if (openEdge === "top") {
+
+        ctx.moveTo(0, 3);
+        ctx.lineTo(canvas.width, 3);
+
+    }
+
+    else if (openEdge === "bottom") {
+
+        ctx.moveTo(0, canvas.height - 3);
+        ctx.lineTo(canvas.width, canvas.height - 3);
+
+    }
+
+    else if (openEdge === "left") {
+
+        ctx.moveTo(3, 0);
+        ctx.lineTo(3, canvas.height);
+
+    }
+
+    else if (openEdge === "right") {
+
+        ctx.moveTo(canvas.width - 3, 0);
+        ctx.lineTo(canvas.width - 3, canvas.height);
+
+    }
+
+    ctx.stroke();
+
+}
+
+
+// =================================
+// DRAW GAME
+// =================================
+
+function draw() {
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    // SNAKE
+
+    snake.forEach((p, i) => {
+
+        ctx.fillStyle = i === 0
+            ? "#86efac"
+            : "#16a34a";
+
+        ctx.fillRect(
+            p.x * size + 1,
+            p.y * size + 1,
+            size - 2,
+            size - 2
+        );
+
+    });
+
+
+    // GREEN PICKUP
+
+    if (green) {
+
+        ctx.fillStyle = "#22c55e";
+
+        ctx.fillRect(
+            green.x * size + 3,
+            green.y * size + 3,
+            14,
+            14
+        );
+
+    }
+
+
+    // RED PICKUP
+
+    if (red) {
+
+        ctx.fillStyle = "#ef4444";
+
+        ctx.fillRect(
+            red.x * size + 3,
+            red.y * size + 3,
+            14,
+            14
+        );
+
+    }
+
+
+    // RED BOARD EDGE
+
+    drawOpenEdge();
+
+
+    // PAUSE / GAME OVER
+
+    if (paused || gameOver) {
+
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+
+        ctx.fillRect(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        ctx.fillStyle = "white";
+
+        ctx.font = "36px Arial";
+        ctx.textAlign = "center";
+
+        ctx.fillText(
+            gameOver ? "GAME OVER!" : "PAUSED",
+            canvas.width / 2,
+            canvas.height / 2
+        );
+
+    }
+
+}
+
+
+// =================================
+// MAIN LOOP
+// =================================
+
+function loop(timestamp) {
+
+    if (gameOver) {
+
+        draw();
+        return;
+
+    }
+
+    if (
+        !paused &&
+        timestamp - lastTime >= moveDelay
+    ) {
+
+        update();
+
+        lastTime = timestamp;
+
+    }
+
+    draw();
+
+    requestAnimationFrame(loop);
+
+}
+
+
+// =================================
+// START GAME
+// =================================
+
+restart();
+
+</script>
+
+</body>
 </html>
